@@ -34,9 +34,10 @@ export default function Cameras() {
                 className="w-full h-full object-cover"
                 poster="/placeholder.svg"
               >
-                <source src="/assets/video/office-sample.mp4" type="video/mp4" />
+                <source src="/video.mp4" type="video/mp4" />
                 Your browser does not support the video tag.
               </video>
+
             </div>
 
             <div className="mt-4 p-4 bg-secondary rounded-lg">

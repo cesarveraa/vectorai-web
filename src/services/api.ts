@@ -1,7 +1,13 @@
 // Typed API client for FastAPI backend
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "https://vectorai-kcfn.onrender.com";
-const API_KEY = import.meta.env.VITE_API_KEY || "";
+// IMPORTANT:
+// For production, set VITE_API_BASE_URL = "https://vectorai-kcfn.onrender.com/api/v1"
+// For local dev, set it to "http://localhost:8000/api/v1"
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || "https://vectorai-kcfn.onrender.com/api/v1";
+
+const API_KEY =
+  import.meta.env.VITE_API_KEY || "super_super_secret_please_change_me";
 
 // Types
 export interface Client {
@@ -41,24 +47,37 @@ export interface DailySummary {
   date: string;
   total_events: number;
   unique_people: number;
-  avg_first_checkin: string;
+  avg_first_checkin: string | null;
 }
 
-// Helper to add headers
-const getHeaders = () => ({
-  "x-api-key": API_KEY,
+// 🔹 Headers helpers
+const getJsonHeaders = () => ({
+  "X-API-Key": API_KEY,
   "Content-Type": "application/json",
 });
 
-const getHeadersMultipart = () => ({
-  "x-api-key": API_KEY,
+const getMultipartHeaders = () => ({
+  "X-API-Key": API_KEY,
 });
 
-// Clients API
+// 🔹 Health check
+export const healthApi = {
+  async check(): Promise<{ ok: boolean }> {
+    // Health está en la raíz, sin /api/v1
+    const base =
+      import.meta.env.VITE_HEALTH_BASE_URL ||
+      "https://vectorai-kcfn.onrender.com";
+    const res = await fetch(`${base}/health`);
+    if (!res.ok) throw new Error(`Health check failed: ${res.statusText}`);
+    return res.json();
+  },
+};
+
+// 🔹 Clients API
 export const clientsApi = {
   async list(limit = 100): Promise<ClientOut[]> {
-    const res = await fetch(`${API_BASE_URL}/clients/?limit=${limit}`, {
-      headers: getHeaders(),
+    const res = await fetch(`${API_BASE_URL}/clients?limit=${limit}`, {
+      headers: getJsonHeaders(),
     });
     if (!res.ok) throw new Error(`Failed to fetch clients: ${res.statusText}`);
     return res.json();
@@ -66,16 +85,16 @@ export const clientsApi = {
 
   async get(clientId: string): Promise<ClientOut> {
     const res = await fetch(`${API_BASE_URL}/clients/${clientId}`, {
-      headers: getHeaders(),
+      headers: getJsonHeaders(),
     });
     if (!res.ok) throw new Error(`Failed to fetch client: ${res.statusText}`);
     return res.json();
   },
 
   async create(client: Client): Promise<ClientOut> {
-    const res = await fetch(`${API_BASE_URL}/clients/`, {
+    const res = await fetch(`${API_BASE_URL}/clients`, {
       method: "POST",
-      headers: getHeaders(),
+      headers: getJsonHeaders(),
       body: JSON.stringify(client),
     });
     if (!res.ok) throw new Error(`Failed to create client: ${res.statusText}`);
@@ -85,7 +104,7 @@ export const clientsApi = {
   async update(clientId: string, updates: Partial<Client>): Promise<ClientOut> {
     const res = await fetch(`${API_BASE_URL}/clients/${clientId}`, {
       method: "PATCH",
-      headers: getHeaders(),
+      headers: getJsonHeaders(),
       body: JSON.stringify(updates),
     });
     if (!res.ok) throw new Error(`Failed to update client: ${res.statusText}`);
@@ -95,36 +114,47 @@ export const clientsApi = {
   async delete(clientId: string): Promise<void> {
     const res = await fetch(`${API_BASE_URL}/clients/${clientId}`, {
       method: "DELETE",
-      headers: getHeaders(),
+      headers: getJsonHeaders(),
     });
     if (!res.ok) throw new Error(`Failed to delete client: ${res.statusText}`);
   },
 
   async enrollFaceVector(clientId: string, vector: number[]): Promise<any> {
-    const res = await fetch(`${API_BASE_URL}/clients/${clientId}/face-vectors`, {
-      method: "POST",
-      headers: getHeaders(),
-      body: JSON.stringify({ vector }),
-    });
-    if (!res.ok) throw new Error(`Failed to enroll face vector: ${res.statusText}`);
+    const res = await fetch(
+      `${API_BASE_URL}/clients/${clientId}/face-vectors`,
+      {
+        method: "POST",
+        headers: getJsonHeaders(),
+        body: JSON.stringify({ vector }),
+      }
+    );
+    if (!res.ok)
+      throw new Error(`Failed to enroll face vector: ${res.statusText}`);
     return res.json();
   },
 
-  async enrollFaceImage(clientId: string, file: File): Promise<{ ok: boolean; embedding_dim: number }> {
+  async enrollFaceImage(
+    clientId: string,
+    file: File
+  ): Promise<{ ok: boolean; embedding_dim: number }> {
     const formData = new FormData();
     formData.append("file", file);
 
-    const res = await fetch(`${API_BASE_URL}/clients/${clientId}/face-image`, {
-      method: "POST",
-      headers: getHeadersMultipart(),
-      body: formData,
-    });
-    if (!res.ok) throw new Error(`Failed to enroll face image: ${res.statusText}`);
+    const res = await fetch(
+      `${API_BASE_URL}/clients/${clientId}/face-image`,
+      {
+        method: "POST",
+        headers: getMultipartHeaders(),
+        body: formData,
+      }
+    );
+    if (!res.ok)
+      throw new Error(`Failed to enroll face image: ${res.statusText}`);
     return res.json();
   },
 };
 
-// Detection API
+// 🔹 Detection API
 export const detectionApi = {
   async detectImage(file: File, threshold?: number): Promise<DetectResult> {
     const formData = new FormData();
@@ -136,39 +166,54 @@ export const detectionApi = {
 
     const res = await fetch(url, {
       method: "POST",
-      headers: getHeadersMultipart(),
+      headers: getMultipartHeaders(),
       body: formData,
     });
     if (!res.ok) throw new Error(`Failed to detect image: ${res.statusText}`);
     return res.json();
   },
 
-  async detectVector(vector: number[], threshold?: number): Promise<DetectResult> {
+  async detectVector(
+    vector: number[],
+    threshold?: number
+  ): Promise<DetectResult> {
+    const body: any = { vector };
+    if (threshold !== undefined) body.threshold = threshold;
+
     const res = await fetch(`${API_BASE_URL}/detect/vector/`, {
       method: "POST",
-      headers: getHeaders(),
-      body: JSON.stringify({ vector, threshold }),
+      headers: getJsonHeaders(),
+      body: JSON.stringify(body),
     });
     if (!res.ok) throw new Error(`Failed to detect vector: ${res.statusText}`);
     return res.json();
   },
 };
 
-// Reports API
+// 🔹 Reports API
 export const reportsApi = {
   async lateArrivals(day: string, cutoff: string): Promise<LateReport> {
-    const res = await fetch(`${API_BASE_URL}/reports/late?day=${day}&cutoff=${cutoff}`, {
-      headers: getHeaders(),
-    });
+    const res = await fetch(
+      `${API_BASE_URL}/reports/late?day=${encodeURIComponent(
+        day
+      )}&cutoff=${encodeURIComponent(cutoff)}`,
+      {
+        headers: getJsonHeaders(),
+      }
+    );
     if (!res.ok) throw new Error(`Failed to fetch late report: ${res.statusText}`);
     return res.json();
   },
 
   async dailySummary(day: string): Promise<DailySummary> {
-    const res = await fetch(`${API_BASE_URL}/reports/daily?day=${day}`, {
-      headers: getHeaders(),
-    });
-    if (!res.ok) throw new Error(`Failed to fetch daily summary: ${res.statusText}`);
+    const res = await fetch(
+      `${API_BASE_URL}/reports/daily?day=${encodeURIComponent(day)}`,
+      {
+        headers: getJsonHeaders(),
+      }
+    );
+    if (!res.ok)
+      throw new Error(`Failed to fetch daily summary: ${res.statusText}`);
     return res.json();
   },
 };
